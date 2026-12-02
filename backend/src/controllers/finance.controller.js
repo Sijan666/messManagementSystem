@@ -2,7 +2,7 @@ import { User } from '../models/user.model.js';
 import { Meal } from '../models/meal.model.js';
 import { Expense } from '../models/expense.model.js';
 import { Deposit } from '../models/deposit.model.js';
-import { calculateTotalMeals } from '../utils/finance.util.js';
+import { calculateTotalMeals, parseMonthRange } from '../utils/finance.util.js';
 import PDFDocument from 'pdfkit-table';
 
 // ---------- PDF Theme & Helpers ----------
@@ -359,10 +359,21 @@ export const getDashboardSummary = async (req, res) => {
 // ---------- PDF Download (redesigned) ----------
 export const downloadSummaryPDF = async (req, res) => {
   try {
+    const monthRange = parseMonthRange(req.query.month);
+    if (!monthRange) {
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Invalid month format. Expected YYYY-MM.',
+      });
+    }
+
+    const { startDate, endDate, monthKey, monthLabel } = monthRange;
+    const dateFilter = { date: { $gte: startDate, $lt: endDate } };
+
     const activeMembers = await User.find({ status: 'active' }).select('name email');
     const totalActiveMembers = activeMembers.length;
 
-    const expenses = await Expense.find();
+    const expenses = await Expense.find(dateFilter);
     let totalBazaarExpense = 0;
     let totalUtilityExpense = 0;
     let totalHouseRentExpense = 0;
@@ -402,7 +413,7 @@ export const downloadSummaryPDF = async (req, res) => {
       }
     });
 
-    const meals = await Meal.find();
+    const meals = await Meal.find(dateFilter);
     const userMealMap = new Map();
     let totalMealsConsumed = 0;
 
@@ -420,7 +431,7 @@ export const downloadSummaryPDF = async (req, res) => {
     const baseSharedRentPerMember =
       totalActiveMembers > 0 ? totalHouseRentExpense / totalActiveMembers : 0;
 
-    const deposits = await Deposit.find({ status: 'approved' });
+    const deposits = await Deposit.find({ status: 'approved', ...dateFilter });
     let totalDeposit = 0;
     const userDepositMap = new Map();
 
@@ -457,19 +468,18 @@ export const downloadSummaryPDF = async (req, res) => {
 
     // ---- Document ----
     const doc = new PDFDocument({ margin: 30, size: 'A4', bufferPages: true });
-    const now = new Date();
-    const currentMonth = now.toLocaleString('en-US', { month: 'long', year: 'numeric' });
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename=Mess_Report_${currentMonth.replace(' ', '_')}.pdf`
+      `attachment; filename="Mess_Report_${monthKey}.pdf"`
     );
+    res.setHeader('Cache-Control', 'no-store');
     doc.pipe(res);
 
     // Header
     drawHeader(doc, {
-      monthLabel: currentMonth,
+      monthLabel,
       generatedBy: req.user.name,
       role: req.user.role,
     });
