@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import api from '../services/api';
 import { useAuthStore } from '../store/authStore';
-import { Receipt, Plus, Trash2, Edit2, FileText, AlertCircle, CheckCircle2, User, Users, Download, X } from 'lucide-react';
+import { Receipt, Plus, Trash2, Edit2, FileText, AlertCircle, CheckCircle2, User, Users, X } from 'lucide-react';
+import MonthlyPdfDownload from '../components/MonthlyPdfDownload';
 
 export default function Expenses() {
   const { user } = useAuthStore();
@@ -10,7 +11,6 @@ export default function Expenses() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [isDownloading, setIsDownloading] = useState(false);
 
   // Edit State
   const [editingId, setEditingId] = useState(null);
@@ -132,28 +132,6 @@ export default function Expenses() {
     }
   };
 
-  const handleDownloadBazaarPDF = async () => {
-    setIsDownloading(true);
-    try {
-      const response = await api.get('/expenses/export-expense-pdf', {
-        responseType: 'blob',
-      });
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', 'Bazaar_Shopping_List.pdf');
-      document.body.appendChild(link);
-      link.click();
-      link.parentNode.removeChild(link);
-      window.URL.revokeObjectURL(url);
-    } catch (err) {
-      console.error('Error downloading PDF:', err);
-      alert('Failed to download PDF. Please try again.');
-    } finally {
-      setIsDownloading(false);
-    }
-  };
-
   return (
     <div className="max-w-6xl mx-auto space-y-8">
       <div className="flex flex-col justify-between gap-4 pb-4 border-b md:flex-row md:items-center border-slate-800">
@@ -165,18 +143,12 @@ export default function Expenses() {
         </div>
 
         {isManager && (
-          <button
-            onClick={handleDownloadBazaarPDF}
-            disabled={isDownloading}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white transition-colors border rounded-lg bg-emerald-600 border-emerald-500 hover:bg-emerald-700 disabled:bg-emerald-600/50"
-          >
-            {isDownloading ? (
-              <div className="w-4 h-4 border-2 border-white rounded-full border-t-transparent animate-spin"></div>
-            ) : (
-              <Download size={18} />
-            )}
-            {isDownloading ? 'Generating...' : 'Download Bazaar & Expense PDF'}
-          </button>
+          <MonthlyPdfDownload
+            endpoint="/expenses/export-expense-pdf"
+            filenamePrefix="Bazaar_and_Expense_Report"
+            buttonLabel="Download Bazaar & Expense PDF"
+            buttonClassName="text-sm bg-emerald-600 border-emerald-500 hover:bg-emerald-700 disabled:bg-emerald-600/50"
+          />
         )}
       </div>
 
