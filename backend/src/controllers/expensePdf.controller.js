@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import PDFDocument from 'pdfkit-table';
 import { Expense } from '../models/expense.model.js';
+import { parseMonthRange } from '../utils/finance.util.js';
 
 /* ============================================================
  * Config
@@ -52,10 +53,7 @@ const dateFormatter = new Intl.DateTimeFormat('en-GB', {
   day: '2-digit',
   month: 'short',
   year: 'numeric',
-});
-const monthFormatter = new Intl.DateTimeFormat('en-US', {
-  month: 'long',
-  year: 'numeric',
+  timeZone: 'UTC',
 });
 
 const formatBDT = (n) => `BDT ${numberFormatter.format(Number(n) || 0)}`;
@@ -323,7 +321,7 @@ const renderPdf = async ({ rows, rowStyles, stats }, fonts, monthLabel) => {
   drawSectionTitle(doc, 'Expense & Bazaar List');
 
   if (stats.totalRecords === 0) {
-    doc.font('Helvetica-Bold').fontSize(12).text('No expense records found.');
+    doc.font('Helvetica-Bold').fontSize(12).text('No expense records found for this month.');
   } else {
     await drawTable(doc, { rows, rowStyles });
   }
@@ -337,21 +335,31 @@ const renderPdf = async ({ rows, rowStyles, stats }, fonts, monthLabel) => {
 /* Controller */
 export const downloadExpenseAndBazaarPDF = async (req, res) => {
   try {
-    const fonts = loadFonts();
+    const monthRange = parseMonthRange(req.query.month);
+    if (!monthRange) {
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Invalid month format. Expected YYYY-MM.',
+      });
+    }
 
-    const expenses = await Expense.find()
+    const fonts = loadFonts();
+    const { startDate, endDate, monthKey, monthLabel } = monthRange;
+
+    const expenses = await Expense.find({
+      date: { $gte: startDate, $lt: endDate },
+    })
       .select('date category description quantity amount assignedTo exemptedUsers')
       .populate('assignedTo', 'name')
       .populate('exemptedUsers', 'name')
       .sort({ date: -1 })
       .lean();
 
-    const now = new Date();
-    const pdf = await renderPdf(buildReport(expenses), fonts, monthFormatter.format(now));
+    const pdf = await renderPdf(buildReport(expenses), fonts, monthLabel);
 
     res.set({
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="Bazaar_and_Expense_Report_${now.toISOString().slice(0, 7)}.pdf"`,
+      'Content-Disposition': `attachment; filename="Bazaar_and_Expense_Report_${monthKey}.pdf"`,
       'Content-Length': pdf.length,
       'Cache-Control': 'no-store',
     });
