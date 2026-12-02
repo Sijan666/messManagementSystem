@@ -6,16 +6,15 @@ import {
   DollarSign, 
   UtensilsCrossed, 
   AlertCircle,
-  Users,
-  Download
+  Users
 } from 'lucide-react';
+import MonthlyPdfDownload from '../components/MonthlyPdfDownload';
 
 export default function Dashboard() {
   const { user } = useAuthStore();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [isDownloading, setIsDownloading] = useState(false);
 
   const fetchSummary = async () => {
     try {
@@ -26,29 +25,6 @@ export default function Dashboard() {
       setError(err.response?.data?.message || 'Failed to fetch financial summary data.');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleDownloadPDF = async () => {
-    setIsDownloading(true);
-    try {
-      const response = await api.get('/finance/export-pdf', {
-        responseType: 'blob',
-      });
-
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', 'Mess_Report.pdf'); 
-      document.body.appendChild(link);
-      link.click();
-      link.parentNode.removeChild(link);
-      window.URL.revokeObjectURL(url);
-    } catch (err) {
-      console.error('Error downloading the PDF:', err);
-      alert('Failed to download PDF. Please try again.');
-    } finally {
-      setIsDownloading(false);
     }
   };
 
@@ -89,19 +65,13 @@ export default function Dashboard() {
           </p>
         </div>
         
-        {/* PDF Download Button */}
-        <button 
-          onClick={handleDownloadPDF} 
-          disabled={isDownloading}
-          className="flex items-center gap-2 px-4 py-2 font-medium text-white transition-colors bg-indigo-600 border border-indigo-500 rounded-lg hover:bg-indigo-700 disabled:bg-indigo-600/50"
-        >
-          {isDownloading ? (
-            <div className="w-4 h-4 border-2 border-white rounded-full border-t-transparent animate-spin"></div>
-          ) : (
-            <Download size={18} />
-          )}
-          {isDownloading ? 'Generating...' : 'Export PDF'}
-        </button>
+        {/* Month Picker & PDF Download Button */}
+        <MonthlyPdfDownload
+          endpoint="/finance/export-pdf"
+          filenamePrefix="Mess_Report"
+          buttonLabel="Export PDF"
+          buttonClassName="bg-indigo-600 border-indigo-500 hover:bg-indigo-700 disabled:bg-indigo-600/50"
+        />
       </div>
 
       {/* Metrics Row */}
